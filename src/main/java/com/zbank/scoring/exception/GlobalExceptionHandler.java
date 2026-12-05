@@ -34,17 +34,6 @@ public class GlobalExceptionHandler {
         ));
     }
 
-    @ExceptionHandler(DownstreamServiceException.class)
-    public ResponseEntity<ErrorResponse> handleDownstream(DownstreamServiceException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(new ErrorResponse(
-                LocalDateTime.now(),
-                HttpStatus.BAD_GATEWAY.value(),
-                "DOWNSTREAM_SERVICE_ERROR",
-                ex.getMessage(),
-                List.of()
-        ));
-    }
-
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ErrorResponse(

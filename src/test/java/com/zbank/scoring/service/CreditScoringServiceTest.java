@@ -1,11 +1,12 @@
 package com.zbank.scoring.service;
 
-import com.zbank.scoring.client.ApplicationServiceClient;
 import com.zbank.scoring.dto.response.CalculateCreditScoreResponse;
-import com.zbank.scoring.dto.response.ScoringInputResponse;
+import com.zbank.scoring.entity.CreditCardApplication;
 import com.zbank.scoring.entity.CreditScore;
+import com.zbank.scoring.entity.Customer;
 import com.zbank.scoring.exception.BusinessValidationException;
 import com.zbank.scoring.exception.ResourceNotFoundException;
+import com.zbank.scoring.repository.CreditCardApplicationRepository;
 import com.zbank.scoring.repository.CreditScoreRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ class CreditScoringServiceTest {
     private CreditScoreRepository creditScoreRepository;
 
     @Mock
-    private ApplicationServiceClient applicationServiceClient;
+    private CreditCardApplicationRepository creditCardApplicationRepository;
 
     @Mock
     private ExternalCreditScoreProvider externalCreditScoreProvider;
@@ -39,14 +40,27 @@ class CreditScoringServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CreditScoringService(creditScoreRepository, applicationServiceClient, externalCreditScoreProvider);
+        service = new CreditScoringService(creditScoreRepository, creditCardApplicationRepository, externalCreditScoreProvider);
+    }
+
+    private CreditCardApplication createApplication(Long applicationId, Long customerId, BigDecimal annualSalary, int existingCardCount) {
+        Customer customer = new Customer();
+        customer.setCustomerId(customerId);
+        customer.setAnnualSalary(annualSalary);
+        customer.setExistingCreditCardCount(existingCardCount);
+
+        CreditCardApplication application = new CreditCardApplication();
+        application.setApplicationId(applicationId);
+        application.setCustomer(customer);
+        application.setStatus("SUBMITTED");
+        return application;
     }
 
     @Test
     void calculateCreditScore_usesExternalScoreWhenAvailable() {
         when(creditScoreRepository.findByApplicationId(1001L)).thenReturn(Optional.empty());
-        when(applicationServiceClient.getScoringInput(1001L))
-                .thenReturn(new ScoringInputResponse(1001L, 501L, new BigDecimal("40000"), 0));
+        when(creditCardApplicationRepository.findByIdWithCustomer(1001L))
+                .thenReturn(Optional.of(createApplication(1001L, 501L, new BigDecimal("40000"), 0)));
         when(externalCreditScoreProvider.fetchExternalScore(1001L, 501L)).thenReturn(Optional.of(500));
         when(creditScoreRepository.save(any(CreditScore.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -60,8 +74,8 @@ class CreditScoringServiceTest {
     @Test
     void calculateCreditScore_twoOrMoreExistingCardsReturns300() {
         when(creditScoreRepository.findByApplicationId(1002L)).thenReturn(Optional.empty());
-        when(applicationServiceClient.getScoringInput(1002L))
-                .thenReturn(new ScoringInputResponse(1002L, 502L, new BigDecimal("300000"), 2));
+        when(creditCardApplicationRepository.findByIdWithCustomer(1002L))
+                .thenReturn(Optional.of(createApplication(1002L, 502L, new BigDecimal("300000"), 2)));
         when(externalCreditScoreProvider.fetchExternalScore(1002L, 502L)).thenReturn(Optional.empty());
         when(creditScoreRepository.save(any(CreditScore.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -74,8 +88,8 @@ class CreditScoringServiceTest {
     @Test
     void calculateCreditScore_salaryAbove200kReturns500() {
         when(creditScoreRepository.findByApplicationId(1003L)).thenReturn(Optional.empty());
-        when(applicationServiceClient.getScoringInput(1003L))
-                .thenReturn(new ScoringInputResponse(1003L, 503L, new BigDecimal("220000"), 1));
+        when(creditCardApplicationRepository.findByIdWithCustomer(1003L))
+                .thenReturn(Optional.of(createApplication(1003L, 503L, new BigDecimal("220000"), 1)));
         when(externalCreditScoreProvider.fetchExternalScore(1003L, 503L)).thenReturn(Optional.empty());
         when(creditScoreRepository.save(any(CreditScore.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -87,8 +101,8 @@ class CreditScoringServiceTest {
     @Test
     void calculateCreditScore_salaryBetween50kAnd200kReturns150() {
         when(creditScoreRepository.findByApplicationId(1004L)).thenReturn(Optional.empty());
-        when(applicationServiceClient.getScoringInput(1004L))
-                .thenReturn(new ScoringInputResponse(1004L, 504L, new BigDecimal("120000"), 1));
+        when(creditCardApplicationRepository.findByIdWithCustomer(1004L))
+                .thenReturn(Optional.of(createApplication(1004L, 504L, new BigDecimal("120000"), 1)));
         when(externalCreditScoreProvider.fetchExternalScore(1004L, 504L)).thenReturn(Optional.empty());
         when(creditScoreRepository.save(any(CreditScore.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -100,8 +114,8 @@ class CreditScoringServiceTest {
     @Test
     void calculateCreditScore_salaryBelow50kReturns50() {
         when(creditScoreRepository.findByApplicationId(1005L)).thenReturn(Optional.empty());
-        when(applicationServiceClient.getScoringInput(1005L))
-                .thenReturn(new ScoringInputResponse(1005L, 505L, new BigDecimal("40000"), 0));
+        when(creditCardApplicationRepository.findByIdWithCustomer(1005L))
+                .thenReturn(Optional.of(createApplication(1005L, 505L, new BigDecimal("40000"), 0)));
         when(externalCreditScoreProvider.fetchExternalScore(1005L, 505L)).thenReturn(Optional.empty());
         when(creditScoreRepository.save(any(CreditScore.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -113,8 +127,8 @@ class CreditScoringServiceTest {
     @Test
     void calculateCreditScore_undefinedSalaryBoundariesThrowValidationError() {
         when(creditScoreRepository.findByApplicationId(1006L)).thenReturn(Optional.empty());
-        when(applicationServiceClient.getScoringInput(1006L))
-                .thenReturn(new ScoringInputResponse(1006L, 506L, new BigDecimal("50000"), 1));
+        when(creditCardApplicationRepository.findByIdWithCustomer(1006L))
+                .thenReturn(Optional.of(createApplication(1006L, 506L, new BigDecimal("50000"), 1)));
         when(externalCreditScoreProvider.fetchExternalScore(1006L, 506L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.calculateCreditScore(1006L))
@@ -122,8 +136,8 @@ class CreditScoringServiceTest {
                 .hasMessageContaining("50000");
 
         when(creditScoreRepository.findByApplicationId(1007L)).thenReturn(Optional.empty());
-        when(applicationServiceClient.getScoringInput(1007L))
-                .thenReturn(new ScoringInputResponse(1007L, 507L, new BigDecimal("200000"), 1));
+        when(creditCardApplicationRepository.findByIdWithCustomer(1007L))
+                .thenReturn(Optional.of(createApplication(1007L, 507L, new BigDecimal("200000"), 1)));
         when(externalCreditScoreProvider.fetchExternalScore(1007L, 507L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.calculateCreditScore(1007L))
@@ -134,8 +148,7 @@ class CreditScoringServiceTest {
     @Test
     void calculateCreditScore_applicationNotFoundThrows404() {
         when(creditScoreRepository.findByApplicationId(9999L)).thenReturn(Optional.empty());
-        when(applicationServiceClient.getScoringInput(9999L))
-                .thenThrow(new ResourceNotFoundException("Application not found: 9999"));
+        when(creditCardApplicationRepository.findByIdWithCustomer(9999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.calculateCreditScore(9999L))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -154,7 +167,7 @@ class CreditScoringServiceTest {
         CalculateCreditScoreResponse response = service.calculateCreditScore(1001L);
 
         assertThat(response.creditScore()).isEqualTo(500);
-        verify(applicationServiceClient, never()).getScoringInput(any());
+        verify(creditCardApplicationRepository, never()).findByIdWithCustomer(any());
         verify(creditScoreRepository, never()).save(any());
     }
 }

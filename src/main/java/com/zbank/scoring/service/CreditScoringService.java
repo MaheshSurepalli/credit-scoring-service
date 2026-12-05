@@ -1,12 +1,13 @@
 package com.zbank.scoring.service;
 
-import com.zbank.scoring.client.ApplicationServiceClient;
 import com.zbank.scoring.dto.response.CalculateCreditScoreResponse;
 import com.zbank.scoring.dto.response.InternalCreditScoreResponse;
-import com.zbank.scoring.dto.response.ScoringInputResponse;
+import com.zbank.scoring.entity.CreditCardApplication;
 import com.zbank.scoring.entity.CreditScore;
+import com.zbank.scoring.entity.Customer;
 import com.zbank.scoring.exception.BusinessValidationException;
 import com.zbank.scoring.exception.ResourceNotFoundException;
+import com.zbank.scoring.repository.CreditCardApplicationRepository;
 import com.zbank.scoring.repository.CreditScoreRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,16 +26,16 @@ public class CreditScoringService {
     private static final String STATUS_COMPLETED = "COMPLETED";
 
     private final CreditScoreRepository creditScoreRepository;
-    private final ApplicationServiceClient applicationServiceClient;
+    private final CreditCardApplicationRepository creditCardApplicationRepository;
     private final ExternalCreditScoreProvider externalCreditScoreProvider;
 
     public CreditScoringService(
             CreditScoreRepository creditScoreRepository,
-            ApplicationServiceClient applicationServiceClient,
+            CreditCardApplicationRepository creditCardApplicationRepository,
             ExternalCreditScoreProvider externalCreditScoreProvider
     ) {
         this.creditScoreRepository = creditScoreRepository;
-        this.applicationServiceClient = applicationServiceClient;
+        this.creditCardApplicationRepository = creditCardApplicationRepository;
         this.externalCreditScoreProvider = externalCreditScoreProvider;
     }
 
@@ -51,11 +52,13 @@ public class CreditScoringService {
             );
         }
 
-        ScoringInputResponse input = applicationServiceClient.getScoringInput(applicationId);
+        CreditCardApplication application = creditCardApplicationRepository.findByIdWithCustomer(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application not found: " + applicationId));
+        Customer customer = application.getCustomer();
 
         Optional<Integer> externalScore = externalCreditScoreProvider.fetchExternalScore(
-                input.applicationId(),
-                input.customerId()
+                application.getApplicationId(),
+                customer.getCustomerId()
         );
 
         int resolvedScore;
@@ -64,13 +67,13 @@ public class CreditScoringService {
             resolvedScore = externalScore.get();
             scoreSource = SOURCE_EXTERNAL;
         } else {
-            resolvedScore = calculateFallbackScore(input.existingCreditCardCount(), input.annualSalary());
+            resolvedScore = calculateFallbackScore(customer.getExistingCreditCardCount(), customer.getAnnualSalary());
             scoreSource = SOURCE_CALCULATED;
         }
 
         CreditScore entity = new CreditScore();
-        entity.setApplicationId(input.applicationId());
-        entity.setCustomerId(input.customerId());
+        entity.setApplicationId(application.getApplicationId());
+        entity.setCustomerId(customer.getCustomerId());
         entity.setScore(resolvedScore);
         entity.setScoreSource(scoreSource);
 

@@ -1,22 +1,21 @@
 package com.zbank.scoring.controller;
 
-import com.zbank.scoring.client.ApplicationServiceClient;
-import com.zbank.scoring.dto.response.ScoringInputResponse;
-import com.zbank.scoring.exception.ResourceNotFoundException;
+import com.zbank.scoring.entity.CreditCardApplication;
+import com.zbank.scoring.entity.Customer;
+import com.zbank.scoring.repository.CreditCardApplicationRepository;
 import com.zbank.scoring.repository.CreditScoreRepository;
+import com.zbank.scoring.repository.CustomerRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -35,18 +34,32 @@ class CreditScoringControllerIntegrationTest {
     @Autowired
     private CreditScoreRepository creditScoreRepository;
 
-    @MockitoBean
-    private ApplicationServiceClient applicationServiceClient;
+    @Autowired
+    private CreditCardApplicationRepository creditCardApplicationRepository;
+
+    @Autowired
+    private CustomerRepository customerRepository;
 
     @BeforeEach
     void cleanDb() {
         creditScoreRepository.deleteAll();
+        creditCardApplicationRepository.deleteAll();
+        customerRepository.deleteAll();
     }
 
     @Test
     void calculateAndFetchCreditScore_persistsOnceOnDuplicateCalls() throws Exception {
-        when(applicationServiceClient.getScoringInput(1001L))
-                .thenReturn(new ScoringInputResponse(1001L, 501L, new BigDecimal("220000"), 1));
+        Customer customer = new Customer();
+        customer.setCustomerId(501L);
+        customer.setAnnualSalary(new BigDecimal("220000"));
+        customer.setExistingCreditCardCount(1);
+        customerRepository.save(customer);
+
+        CreditCardApplication application = new CreditCardApplication();
+        application.setApplicationId(1001L);
+        application.setCustomer(customer);
+        application.setStatus("SUBMITTED");
+        creditCardApplicationRepository.save(application);
 
         mockMvc.perform(post("/api/v1/applications/1001/credit-score"))
                 .andExpect(status().isOk())
@@ -70,9 +83,6 @@ class CreditScoringControllerIntegrationTest {
 
     @Test
     void calculateCreditScore_missingApplication_returns404() throws Exception {
-        when(applicationServiceClient.getScoringInput(9999L))
-                .thenThrow(new ResourceNotFoundException("Application not found: 9999"));
-
         mockMvc.perform(post("/api/v1/applications/9999/credit-score"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
