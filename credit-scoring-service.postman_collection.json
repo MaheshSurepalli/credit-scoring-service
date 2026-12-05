@@ -1,0 +1,63 @@
+{
+  "info": {
+    "name": "Z Bank - Credit Scoring Service",
+    "description": "Postman collection for Z Bank Credit Scoring Service (port 8082).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8082",
+      "type": "string"
+    },
+    {
+      "key": "applicationId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Calculate Credit Score",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/applications/{{applicationId}}/credit-score",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "applications",
+            "{{applicationId}}",
+            "credit-score"
+          ]
+        },
+        "description": "Calculates and persists the credit score for an application (idempotent on repeat calls)."
+      }
+    },
+    {
+      "name": "Internal - Get Credit Score",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/internal/v1/applications/{{applicationId}}/credit-score",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "internal",
+            "v1",
+            "applications",
+            "{{applicationId}}",
+            "credit-score"
+          ]
+        },
+        "description": "Internal API used by Card Decision & Issuance Service to retrieve the calculated credit score."
+      }
+    }
+  ]
+}
